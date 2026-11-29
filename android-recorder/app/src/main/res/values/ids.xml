@@ -1,0 +1,6 @@
+<resources>
+    <item name="start_recording" type="id" />
+    <item name="stop_recording" type="id" />
+    <item name="recording_status" type="id" />
+    <item name="export_recording" type="id" />
+</resources>
