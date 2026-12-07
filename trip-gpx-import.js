@@ -2,7 +2,17 @@
   "use strict";
   const MAX_BYTES = 10 * 1024 * 1024, MAX_POINTS = 50000, MARGIN_M = 300;
   const rad = x => x * Math.PI / 180;
-  const day = time => new Date(time).toISOString().slice(0, 10);
+  // The supported catalogs are domestic. Key a visit to the day at the
+  // destination, not the recorder's UTC file boundary or the browser time zone.
+  const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
+  const japanDay = time => new Date(time + JST_OFFSET_MS).toISOString().slice(0, 10);
+  const siteDayKey = (type, id, day) => JSON.stringify([type, String(id), day]);
+  const savedSiteDayKey = c => {
+    const time = Number(c.detectedAt);
+    if (c.source !== "gpx_import" || !c.entityType || c.entityId == null ||
+        !Number.isFinite(new Date(time + JST_OFFSET_MS).getTime()) || time <= 0) return null;
+    return siteDayKey(c.entityType, c.entityId, japanDay(time));
+  };
   const direct = (node, name) => [...node.children].find(c => c.localName === name);
   function parseGpx(xml, now = Date.now()) {
     if (typeof xml !== "string" || new TextEncoder().encode(xml).length > MAX_BYTES) throw Error("GPXは10MB以下のファイルを選んでください。");
@@ -32,28 +42,31 @@
     return 6371000 * 2 * Math.atan2(Math.sqrt(q), Math.sqrt(Math.max(0, 1 - q)));
   }
   function scan(points, entries, found = new Map()) {
-    for (const p of points) for (const entry of entries) {
-      for (const zone of entry.zones || []) {
-        const zlat = Number(zone.lat), zlng = Number(zone.lng), radius = Number(zone.radiusM);
-        if (!Number.isFinite(zlat) || !Number.isFinite(zlng) || !Number.isFinite(radius) || radius <= 0) continue;
-        const reach = radius + MARGIN_M;
-        if (Math.abs(p.lat - zlat) > reach / 110000) continue;
-        const lngDelta = Math.abs(((p.lng - zlng + 540) % 360) - 180);
-        if (lngDelta > Math.min(180, reach / (110000 * Math.max(.001, Math.cos(rad(zlat)))))) continue;
-        const meters = distance(p, { lat: zlat, lng: zlng });
-        if (meters > reach) continue;
-        const key = JSON.stringify([entry.entityType, entry.entityId, day(p.time)]), prior = found.get(key);
-        const remainingM = Math.max(0, meters - radius), inRange = meters <= radius;
-        if (prior && (prior.remainingM < remainingM || prior.remainingM === remainingM && prior.distanceM <= meters)) continue;
-        found.set(key, {
-          id: `gpx-${entry.entityType}-${encodeURIComponent(entry.entityId)}-${day(p.time)}`,
-          entityType: entry.entityType, entityId: String(entry.entityId), spotId: String(entry.entityId),
-          name: entry.name, prefecture: entry.prefecture || "", detectedAt: p.time, status: "pending",
-          strength: inRange ? "gpx_in_range" : "gpx_nearby", source: "gpx_import", accuracyM: null,
-          distanceM: meters, remainingM, radiusM: radius, zoneLabel: zone.label || entry.name,
-          evidence: [{ type: "gpx_import", lat: p.lat, lng: p.lng, sampledAt: p.time,
-            distanceToCenterM: meters, remainingM, radiusM: radius, inRange, accuracyKnown: false }]
-        });
+    for (const p of points) {
+      const day = japanDay(p.time);
+      for (const entry of entries) {
+        for (const zone of entry.zones || []) {
+          const zlat = Number(zone.lat), zlng = Number(zone.lng), radius = Number(zone.radiusM);
+          if (!Number.isFinite(zlat) || !Number.isFinite(zlng) || !Number.isFinite(radius) || radius <= 0) continue;
+          const reach = radius + MARGIN_M;
+          if (Math.abs(p.lat - zlat) > reach / 110000) continue;
+          const lngDelta = Math.abs(((p.lng - zlng + 540) % 360) - 180);
+          if (lngDelta > Math.min(180, reach / (110000 * Math.max(.001, Math.cos(rad(zlat)))))) continue;
+          const meters = distance(p, { lat: zlat, lng: zlng });
+          if (meters > reach) continue;
+          const key = siteDayKey(entry.entityType, entry.entityId, day), prior = found.get(key);
+          const remainingM = Math.max(0, meters - radius), inRange = meters <= radius;
+          if (prior && (prior.remainingM < remainingM || prior.remainingM === remainingM && prior.distanceM <= meters)) continue;
+          found.set(key, {
+            id: `gpx-jst-${entry.entityType}-${encodeURIComponent(entry.entityId)}-${day}`,
+            entityType: entry.entityType, entityId: String(entry.entityId), spotId: String(entry.entityId),
+            name: entry.name, prefecture: entry.prefecture || "", detectedAt: p.time, status: "pending",
+            strength: inRange ? "gpx_in_range" : "gpx_nearby", source: "gpx_import", accuracyM: null,
+            distanceM: meters, remainingM, radiusM: radius, zoneLabel: zone.label || entry.name,
+            evidence: [{ type: "gpx_import", lat: p.lat, lng: p.lng, sampledAt: p.time,
+              distanceToCenterM: meters, remainingM, radiusM: radius, inRange, accuracyKnown: false }]
+          });
+        }
       }
     }
     return found;
@@ -61,14 +74,28 @@
   function matchPoints(points, entries) { return [...scan(points, entries).values()]; }
   function mergeCandidates(existing, additions) {
     const result = existing.slice(), byId = new Map(result.map((c, i) => [c.id, i]));
+    // Compare existing draft records by their evidence date, preserving the
+    // original ID and any decision made before the day-key change.
+    const bySiteDay = new Map();
+    result.forEach((candidate, index) => {
+      const key = savedSiteDayKey(candidate);
+      if (key === null) return;
+      const prior = bySiteDay.get(key);
+      if (prior == null || result[prior].status === "pending" && candidate.status !== "pending") bySiteDay.set(key, index);
+    });
     let added = 0, updated = 0;
     for (const candidate of additions) {
-      const index = byId.get(candidate.id);
-      if (index == null) { byId.set(candidate.id, result.length); result.push(candidate); added++; continue; }
+      const key = savedSiteDayKey(candidate);
+      const index = byId.get(candidate.id) ?? bySiteDay.get(key);
+      if (index == null) {
+        byId.set(candidate.id, result.length);
+        if (key !== null) bySiteDay.set(key, result.length);
+        result.push(candidate); added++; continue;
+      }
       const prior = result[index];
       if (prior.source !== "gpx_import" || prior.status !== "pending") continue;
       if (candidate.remainingM < prior.remainingM || candidate.remainingM === prior.remainingM && candidate.distanceM < prior.distanceM) {
-        result[index] = candidate; updated++;
+        result[index] = { ...candidate, id: prior.id }; updated++;
       }
     }
     return { candidates: result, added, updated };

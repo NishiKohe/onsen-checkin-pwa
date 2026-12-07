@@ -28,4 +28,26 @@ const closer = mergeCandidates([nearby], [matches[0]]);
 assert.equal(closer.updated, 1); assert.equal(closer.candidates[0].strength, "gpx_in_range");
 assert.equal(JSON.stringify(first.candidates), before);
 assert.equal(mergeCandidates([{ id: matches[0].id, source: "photo_exif", status: "pending" }], matches).updated, 0);
+// UTC midnight can split the recorder into two files, not two visits.
+const beforeUtcMidnight = { ...point, time: Date.parse("2026-11-19T23:59:00Z") };
+const afterUtcMidnight = { ...point, time: Date.parse("2026-11-20T00:01:00Z") };
+const [beforeUtc] = matchPoints([beforeUtcMidnight], [catalog[0]]);
+const [afterUtc] = matchPoints([afterUtcMidnight], [catalog[0]]);
+assert.equal(beforeUtc.id, afterUtc.id);
+assert.equal(matchPoints([beforeUtcMidnight, afterUtcMidnight], [catalog[0]]).length, 1);
+assert.equal(mergeCandidates([beforeUtc], [afterUtc]).added, 0);
+const japanMidnight = Date.parse("2026-11-20T15:00:00Z");
+assert.equal(matchPoints([{ ...point, time: japanMidnight - 60000 }, { ...point, time: japanMidnight + 60000 }], [catalog[0]]).length, 2);
+// Records created with the old UTC key keep their IDs and resolution state.
+const old = { ...beforeUtc, id: "gpx-onsen-o-2026-11-19", distanceM: 250 };
+const upgrade = mergeCandidates([old], [afterUtc]);
+assert.equal(upgrade.added, 0); assert.equal(upgrade.updated, 1);
+assert.equal(upgrade.candidates[0].id, old.id);
+assert.equal(upgrade.candidates[0].detectedAt, afterUtcMidnight.time);
+for (const status of ["confirmed", "dismissed"]) {
+  assert.deepEqual(mergeCandidates([{ ...old, status }], [afterUtc]), { candidates: [{ ...old, status }], added: 0, updated: 0 });
+}
+// An old UTC key may contain the date of a different Japanese visit.
+const [previousJstDay] = matchPoints([{ ...point, time: Date.parse("2026-11-19T14:59:00Z") }], [catalog[0]]);
+assert.equal(mergeCandidates([old], [previousJstDay]).added, 1);
 console.log("PASS GPX matching: 3 domains, multizone, range/nearby, dates, no interpolation, repeat imports, resolved history and immutable merge");
