@@ -35,7 +35,7 @@ const assert = require("node:assert/strict"), { chromium } = require("playwright
     assert.equal(await page.evaluate(() => loadCheckins().length + window.OnsenCastleVisits.list().length + Object.keys(window.OnsenScenicRuntime.loadState().visited).length), 0, "import only creates candidates");
     const repeated = await page.evaluate(async xml => window.OnsenGpxImport.importFile(new File([xml], "watch-route.gpx")), xml);
     assert.equal(repeated.added, 0); assert.equal(repeated.updated, 0);
-    assert.match(await page.locator("#settlementList").innerText(), /GPX・範囲内／訪問記録/);
+    await page.locator("#settlementList .settlement-evidence").filter({ hasText: /GPX・範囲内／訪問記録/ }).first().waitFor();
     for (const width of [320, 390]) {
       await page.setViewportSize({ width, height: 844 });
       assert(await page.locator("#tripGpxImport").evaluate(el => el.scrollWidth <= el.clientWidth));
