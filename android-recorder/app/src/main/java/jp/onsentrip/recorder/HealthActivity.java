@@ -70,6 +70,7 @@ public final class HealthActivity extends Activity {
         save.setEnabled(false);
         label(body, "Samsung Health で同期後に確認してください。歩数は全アプリの集計です。運動の提供元だけでは Watch6 での計測か判別できません。", 14);
         sessions = new LinearLayout(this);
+        sessions.setId(R.id.health_sessions);
         sessions.setOrientation(LinearLayout.VERTICAL);
         body.addView(sessions);
         if (state != null) selection = state.getString("selection");
@@ -158,7 +159,7 @@ public final class HealthActivity extends Activity {
             });
         } catch (RuntimeException e) { exercises.setText("運動を取得できません。"); }
     }
-    private void show(List<ExerciseSessionRecord> list) {
+    void show(List<ExerciseSessionRecord> list) {
         int routes = 0;
         for (var item : list) {
             var meta = item.getMetadata();

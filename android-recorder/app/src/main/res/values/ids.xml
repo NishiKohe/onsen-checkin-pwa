@@ -5,4 +5,5 @@
     <item name="export_recording" type="id" />
     <item name="health_status" type="id" />
     <item name="health_refresh" type="id" />
+    <item name="health_sessions" type="id" />
 </resources>
