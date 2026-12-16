@@ -1,8 +1,22 @@
-# 旅の記録 Android試作 v0.1
+# 旅の記録 Android試作 v0.2
 
-既存PWAを置き換えず、画面OFF中の測位と端末内保存を検証する独立したAndroidアプリです。Galaxy Watch6／Samsung Health／Health Connectへの接続はまだ行いません。
+既存PWAを置き換えず、画面OFF中の測位と端末内保存を検証する独立したAndroidアプリです。Android 14以降では、スマホのHealth Connectに届いた運動と歩数も確認できます。時計へのインストールは不要です。
 
-## 操作
+## Galaxy Watch6 の記録を確認する
+
+CIのデバッグ署名は以前のAPKと異なる場合があります。以前の試作を削除すると端末内の記録が消えるため、先に必要な記録をGPXで退避してください。
+
+1. スマホのSamsung Healthで、屋外ウォーキングの履歴と経路地図を確認します。履歴がなければ時計でウォーキングを開始し、屋外で測位後に歩いて終了し、スマホに同期します。
+2. Health Connectのアプリの権限で、Samsung Healthの歩数・運動の書き込みを確認します。過去の記録が同期されない場合は設定後に新しい運動で試してください。
+3. スマホの「旅の記録（試作）」で「Health Connect 連携を確認」→「歩数・運動の読み取りを許可」→「直近7日間を確認」。運動だけ許可しても経路の確認ができます。スマホ側で「旅行の記録を開始」を押す必要はありません。
+4. Samsung Healthの対象日時の運動を探します。「この経路を確認」があれば選択し、OSの共有画面で許可します。位置の点数を確認し、必要ならGPXを保存します。共有を断っても運動履歴は消えません。
+5. 手動開始と自動検出を別々に試し、各回の「Samsung Healthに地図あり／なし」「運動の表示あり／なし」「経路の有無」「有効点数」を比較します。確認結果の共有に座標やGPXは不要です。
+
+運動が表示されても経路がない場合、データ提供元の記録や共有の有無を確認します。歩数から場所は推測しません。歩数は全提供元の集計、運動は最新50件まで。表示時間は休憩を含む開始から終了までの経過時間で、歩行時間の総計ではありません。記録方法は提供元の申告に基づきます。
+
+健康情報は画面で操作した時だけ読み込み、アプリのファイルやログには残しません。経路は選択した保存先にのみ出力します。クラウド保存先は同期される場合があります。画面回転などで経路が消えた場合は再選択してください。時刻の重複、不正な座標、精度が150mを超える点は除外し、精度不明の点は保持します。最大50,000点、5分超の間隔で区切ります。
+
+## スマホでのGPS記録
 
 1. テスト用APKをAndroid端末へインストールする。
 2. 画面を開いて「旅行の記録を開始」。正確な位置情報を許可し、通知も許可する。位置情報は端末設定でONにする。
@@ -54,3 +68,5 @@ GitHub Actions `Android trip recorder prototype`でビルドとエミュレー�
 - https://developer.android.com/develop/background-work/services/fgs/service-types
 - https://developer.android.com/develop/background-work/services/fgs/restrictions-bg-start
 - https://developer.android.com/build/releases/agp-8-9-0-release-notes
+- https://developer.android.com/reference/android/health/connect/HealthConnectManager
+- https://developer.samsung.com/health/health-connect-faq.html
