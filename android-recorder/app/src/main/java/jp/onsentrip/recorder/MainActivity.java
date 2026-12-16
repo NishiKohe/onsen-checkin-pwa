@@ -42,6 +42,8 @@ public final class MainActivity extends Activity {
         start = button(layout, "旅行の記録を開始", R.id.start_recording, v -> requestStart());
         stop = button(layout, "記録を停止", R.id.stop_recording, v -> startService(new Intent(this, RecorderService.class).setAction(RecorderService.STOP)));
         button(layout, "位置情報・通知の設定", 0, v -> startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))));
+        if (Build.VERSION.SDK_INT >= 34) button(layout, "Health Connect 連携を確認", 0,
+            v -> startActivity(new Intent(this, HealthActivity.class)));
         layout.addView(label("保存済みの記録", 21));
         sessions = new Spinner(this); layout.addView(sessions);
         button(layout, "記録の一覧を更新", 0, v -> refreshFiles());

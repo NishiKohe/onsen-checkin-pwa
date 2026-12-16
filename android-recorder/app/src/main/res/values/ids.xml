@@ -3,4 +3,6 @@
     <item name="stop_recording" type="id" />
     <item name="recording_status" type="id" />
     <item name="export_recording" type="id" />
+    <item name="health_status" type="id" />
+    <item name="health_refresh" type="id" />
 </resources>
